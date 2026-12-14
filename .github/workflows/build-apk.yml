@@ -57,9 +57,28 @@ jobs:
           restore-keys: gradle-${{ runner.os }}-
 
       - name: Build debug APK
+        id: build
+        continue-on-error: true
         run: |
           chmod +x gradlew
-          ./gradlew assembleFossDebug --no-daemon --stacktrace
+          ./gradlew assembleFossDebug --no-daemon --stacktrace 2>&1 | tee build.log
+
+      - name: Keep the build log if the build failed
+        if: steps.build.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "HALO build"
+          git config user.email "vish002-beep@users.noreply.github.com"
+          git checkout -B build-log
+          tail -c 120000 build.log > build-log.txt
+          git add -f build-log.txt
+          git commit -m "Build log from a failed run"
+          git push -f origin build-log
+
+      - name: Stop when the build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
