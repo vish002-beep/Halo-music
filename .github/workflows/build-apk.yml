@@ -56,6 +56,7 @@ jobs:
         id: build
         continue-on-error: true
         run: |
+          set -o pipefail
           chmod +x gradlew
           ./gradlew assembleFossDebug --no-daemon --stacktrace 2>&1 | tee build.log
 
@@ -67,7 +68,7 @@ jobs:
           git config user.name "HALO build"
           git config user.email "vish002-beep@users.noreply.github.com"
           git checkout -B build-log
-          tail -c 120000 build.log > build-log.txt
+          tail -c 150000 build.log > build-log.txt
           git add -f build-log.txt
           git commit -m "Build log from a failed run"
           git push -f origin build-log
@@ -78,8 +79,8 @@ jobs:
 
       - name: Collect the APK as halo.apk
         run: |
-          find app/build/outputs/apk -name "*.apk" -print
-          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
+          ls -R app/build/outputs | head -50
+          APK=$(find app/build/outputs -name "*.apk" | head -1)
           test -n "$APK"
           cp "$APK" halo.apk
           ls -l halo.apk
