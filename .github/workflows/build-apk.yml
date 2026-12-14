@@ -58,7 +58,14 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          ./gradlew assembleFossDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          for i in 1 2 3; do
+            echo "Build attempt $i"
+            if ./gradlew assembleFossDebug --no-daemon --stacktrace 2>&1 | tee build.log; then
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
 
       - name: Keep the build log if the build failed
         if: steps.build.outcome == 'failure'
