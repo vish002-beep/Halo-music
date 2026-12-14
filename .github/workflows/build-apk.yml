@@ -40,12 +40,8 @@ jobs:
       - name: Install Android SDK packages
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          echo "ANDROID_HOME=$SDK"
-          ls "$SDK/cmdline-tools/latest/bin/sdkmanager"
           yes | sudo "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           sudo "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
-          ls "$SDK/platforms" "$SDK/build-tools"
-          df -h /
 
       - name: Gradle cache
         uses: actions/cache@v4
@@ -80,18 +76,25 @@ jobs:
         if: steps.build.outcome == 'failure'
         run: exit 1
 
+      - name: Collect the APK as halo.apk
+        run: |
+          find app/build/outputs/apk -name "*.apk" -print
+          APK=$(find app/build/outputs/apk -name "*.apk" | head -1)
+          test -n "$APK"
+          cp "$APK" halo.apk
+          ls -l halo.apk
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: halo-apk
-          path: app/build/outputs/apk/foss/debug/app-foss-debug.apk
+          path: halo.apk
           if-no-files-found: error
 
       - name: Put halo.apk on the latest release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk halo.apk
           if gh release view latest > /dev/null 2>&1; then
             gh release upload latest halo.apk --clobber
           else
