@@ -15,8 +15,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The first run brings the source in from a one-time archive. After that the
-      # repository holds the source and this step is skipped.
+      # The first run brought the source in from a one-time archive. Now the source
+      # is in the repository, so this step is skipped.
       - name: Import the source (first run only)
         if: hashFiles('settings.gradle.kts') == ''
         run: |
@@ -37,11 +37,15 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install SDK packages
-        run: sdkmanager --install "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+      - name: Install Android SDK packages
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK"
+          ls "$SDK/cmdline-tools/latest/bin/sdkmanager"
+          yes | sudo "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          sudo "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
+          ls "$SDK/platforms" "$SDK/build-tools"
+          df -h /
 
       - name: Gradle cache
         uses: actions/cache@v4
