@@ -15,22 +15,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The first run brought the source in from a one-time archive. Now the source
-      # is in the repository, so this step is skipped.
-      - name: Import the source (first run only)
-        if: hashFiles('settings.gradle.kts') == ''
-        run: |
-          curl -fsSL -o /tmp/halo-source.zip https://halo-source-drop-r1g96p-preview.freebuff.site/halo-source.zip
-          mkdir -p /tmp/halo-src
-          unzip -q /tmp/halo-source.zip -d /tmp/halo-src
-          rm -rf /tmp/halo-src/.github
-          rsync -a /tmp/halo-src/ ./
-          git config user.name "HALO build"
-          git config user.email "vish002-beep@users.noreply.github.com"
-          git add -A
-          git commit -m "HALO: first public source import"
-          git push origin HEAD:main
-
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
@@ -43,10 +27,10 @@ jobs:
           yes | sudo "$SDK/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           sudo "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-37.0" "build-tools;36.0.0" "platform-tools"
 
+      # The Android build tools write a debug keystore here. Create it first so the
+      # signing task does not fail on a fresh runner.
       - name: Prepare the debug signing folder
         run: |
-          id
-          ls -ld "$HOME" "$HOME/.config" 2>&1 || true
           mkdir -p "$HOME/.android" "$HOME/.config/.android" 2>/dev/null || true
           sudo chown -R "$(id -u):$(id -g)" "$HOME/.config" "$HOME/.android" 2>/dev/null || true
           ls -ld "$HOME/.config/.android"
@@ -75,6 +59,8 @@ jobs:
           done
           exit 1
 
+      # Keep the last lines of the log on a branch, so a failure can be read
+      # without an account.
       - name: Keep the build log if the build failed
         if: steps.build.outcome == 'failure'
         env:
@@ -94,7 +80,6 @@ jobs:
 
       - name: Collect the APK as halo.apk
         run: |
-          ls -R app/build/outputs | head -50
           APK=$(find app/build/outputs -name "*.apk" | head -1)
           test -n "$APK"
           cp "$APK" halo.apk
