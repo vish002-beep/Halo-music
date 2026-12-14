@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The system splash icon (Android 12+).
+
+    This used to be the 432px adaptive foreground, which the system blows up to roughly 1000px on
+    a modern phone — that is where the soft, low-resolution mark before the app's own opening came
+    from. It now points at the full 2048px render, cropped to the mark, on the same pure black the
+    splash background uses, so the icon is never upscaled.
+-->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/ic_halo_splash_mark"
+    android:inset="0dp" />

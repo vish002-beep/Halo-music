@@ -8,7 +8,7 @@ HALO is an ad-free music player for Android. It is built on Muzza (a YouTube Mus
 2. Download `halo.apk`.
 3. Open the file on your phone and allow install from this source.
 
-The `halo.apk` file on the latest release is the newest build of the `main` branch. It is a debug build, so it installs beside the store version with the id suffix `.debug`.
+`halo.apk` on the latest release is the newest build of `main`. It is a debug build, so it installs beside the store version with the id suffix `.debug`.
 
 ## Build it yourself
 
@@ -22,4 +22,4 @@ cd Halo
 
 The APK is at `app/build/outputs/apk/foss/debug/app-foss-debug.apk`.
 
-GitHub Actions builds the same APK on every push to `main`. The run is on the [Actions page](https://github.com/vish002-beep/Halo/actions).
+GitHub Actions builds the same APK on every push to `main`, and puts it on the [latest release](https://github.com/vish002-beep/Halo/releases/latest). The run is on the [Actions page](https://github.com/vish002-beep/Halo/actions).
