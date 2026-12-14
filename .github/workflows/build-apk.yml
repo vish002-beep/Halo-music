@@ -15,6 +15,22 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The first run brings the source in from a one-time archive. After that the
+      # repository holds the source and this step is skipped.
+      - name: Import the source (first run only)
+        if: hashFiles('settings.gradle.kts') == ''
+        run: |
+          curl -fsSL -o /tmp/halo-source.zip https://halo-source-drop-r1g96p-preview.freebuff.site/halo-source.zip
+          mkdir -p /tmp/halo-src
+          unzip -q /tmp/halo-source.zip -d /tmp/halo-src
+          rm -rf /tmp/halo-src/.github
+          rsync -a /tmp/halo-src/ ./
+          git config user.name "HALO build"
+          git config user.email "vish002-beep@users.noreply.github.com"
+          git add -A
+          git commit -m "HALO: first public source import"
+          git push origin HEAD:main
+
       - name: Set up JDK 21
         uses: actions/setup-java@v4
         with:
