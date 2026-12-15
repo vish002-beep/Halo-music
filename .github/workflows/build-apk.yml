@@ -50,12 +50,12 @@ jobs:
         run: |
           set -o pipefail
           chmod +x gradlew
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             echo "Build attempt $i"
             if ./gradlew assembleFossDebug --no-daemon --stacktrace 2>&1 | tee build.log; then
               exit 0
             fi
-            sleep 20
+            sleep 45
           done
           exit 1
 
