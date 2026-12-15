@@ -117,6 +117,9 @@ import com.maloy.muzza.constants.HaloGlassCardsKey
 import com.maloy.muzza.constants.HaloPremiumCardTintKey
 import com.maloy.muzza.constants.HaloPremiumCardsKey
 import com.maloy.muzza.constants.HaloPreset
+import com.maloy.muzza.constants.HaloPresetKey
+import com.maloy.muzza.constants.HaloLookPickedKey
+import com.maloy.muzza.ui.halo.HaloFirstLookDialog
 import com.maloy.muzza.constants.HeroImageAnchorKey
 import com.maloy.muzza.constants.HeroImageAnchorXKey
 import com.maloy.muzza.constants.HeroImageBlurKey
@@ -886,6 +889,20 @@ fun HomeScreen(
                         .background(presetScrim)
                 )
             }
+        }
+
+        // First open after install: one question about the look, then never again.
+        val (firstLookDone, onFirstLookDone) = rememberPreference(HaloLookPickedKey, false)
+        val (firstLookName, onFirstLookName) = rememberPreference(HaloPresetKey, HaloPreset.PREMIUM.name)
+        if (!firstLookDone) {
+            HaloFirstLookDialog(
+                selected = runCatching { HaloPreset.valueOf(firstLookName) }.getOrDefault(HaloPreset.PREMIUM),
+                onPick = { option ->
+                    onFirstLookName(option.name)
+                    onFirstLookDone(true)
+                },
+                onSkip = { onFirstLookDone(true) },
+            )
         }
 
         LazyColumn(

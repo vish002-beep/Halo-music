@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -64,7 +65,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +80,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -107,6 +112,7 @@ import coil.ImageLoader
 import coil.imageLoader
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import kotlin.math.abs
 import com.maloy.muzza.LocalDatabase
 import com.maloy.muzza.LocalListenTogetherManager
 import com.maloy.muzza.LocalPlayerConnection
@@ -438,12 +444,62 @@ fun BottomSheetPlayer(
     val (haloPlayerBlurEnabled) = rememberPreference(PlayerHeroEnabledKey, false)
     val (haloBackdrop) = rememberEnumPreference(
         key = HaloPlayerBackdropKey,
-        defaultValue = HaloPlayerBackdrop.HERO
+        defaultValue = HaloPlayerBackdrop.COVER
     )
     // One choice only: the blur below the music controls is on or off. Any saved value above
     // zero counts as on, so an older install keeps its blur.
     val (haloCoverBlur) = rememberPreference(HaloCoverBlurKey, 18f)
     val haloCoverBlurOn = haloCoverBlur > 0f
+    val coverBackdrop = haloBackdrop == HaloPlayerBackdrop.COVER
+    // Cover mode: the song and artist text follows the cover swipe in real time. [coverSwipe]
+    // is the live normalised offset reported by the cover (drag and settle), [coverSwipeDir]
+    // only changes when the drag crosses zero, so the text panel does not recompose per pixel.
+    val coverSwipe = remember { mutableFloatStateOf(0f) }
+    val coverSwipeDir by remember {
+        derivedStateOf {
+            when {
+                coverSwipe.floatValue < -0.001f -> -1
+                coverSwipe.floatValue > 0.001f -> 1
+                else -> 0
+            }
+        }
+    }
+    // When the track changes (swipe commit, next button or auto play) the old text slides out
+    // and the new text slides in with the same offset curve as the cover.
+    val titleSwipe = remember { Animatable(0f) }
+    var titleSwipeAnchor by remember { mutableStateOf(mediaMetadata) }
+    var titleSwipeIncoming by remember { mutableStateOf<MediaMetadata?>(null) }
+    var titleSwipeDir by remember { mutableIntStateOf(1) }
+    var titleSwipeAnimating by remember { mutableStateOf(false) }
+    var lastTitleIndex by remember { mutableIntStateOf(playerConnection.player.currentMediaItemIndex) }
+    LaunchedEffect(mediaMetadata?.id) {
+        val mm = mediaMetadata
+        if (mm == null) return@LaunchedEffect
+        val anchor = titleSwipeAnchor
+        if (anchor == null || anchor.id == mm.id) {
+            titleSwipeAnchor = mm
+            lastTitleIndex = playerConnection.player.currentMediaItemIndex
+            return@LaunchedEffect
+        }
+        val index = playerConnection.player.currentMediaItemIndex
+        val swipe = coverSwipe.floatValue
+        val dir = when {
+            abs(swipe) > 0.01f -> if (swipe < 0f) -1 else 1
+            index != lastTitleIndex -> if (index > lastTitleIndex) -1 else 1
+            else -> 1
+        }
+        titleSwipeDir = dir
+        titleSwipeIncoming = mm
+        titleSwipeAnimating = true
+        val start = if (abs(swipe) > 0.01f) swipe.coerceIn(-1f, 1f) else 0f
+        titleSwipe.snapTo(start)
+        titleSwipe.animateTo(dir.toFloat(), tween(220))
+        titleSwipeAnchor = mm
+        titleSwipeIncoming = null
+        titleSwipe.snapTo(0f)
+        titleSwipeAnimating = false
+        lastTitleIndex = index
+    }
     val haloWallpaper = haloBackdrop == HaloPlayerBackdrop.HERO && haloHeroVersion > 0L
     // The four built-in lights. They only paint when this surface has no photo: a wallpaper, or
     // the blurred artwork, still wins.
@@ -851,102 +907,181 @@ fun BottomSheetPlayer(
                     modifier = Modifier
                         .weight(1f)
                 ) {
-                    AnimatedContent(
-                        targetState = mediaMetadata.title,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "",
-                    ) { title ->
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = (-0.15).sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            color = onBackgroundColor,
-                            modifier =
-                                Modifier
-                                    .basicMarquee()
-                                    .clickable(enabled = mediaMetadata.album != null && !mediaMetadata.isVideoSong || mediaMetadata.playlist?.id != null) {
-                                        when {
-                                            mediaMetadata.album != null && mediaMetadata.playlist?.id != null -> {
-                                                showGoToAlbumPlaylistDialog = true
-                                            }
-
-                                            mediaMetadata.album != null && !mediaMetadata.isVideoSong -> {
-                                                navController.navigate("album/${mediaMetadata.album.id}")
-                                                state.collapseSoft()
-                                            }
-
-                                            mediaMetadata.playlist?.id != null -> {
-                                                if (dbPlaylistValue?.playlist?.id != null) {
-                                                    navController.navigate("local_playlist/${mediaMetadata.playlist.id}")
-                                                } else when (mediaMetadata.playlist.id) {
-                                                    "LM" -> navController.navigate("auto_playlist/liked_songs")
-                                                    "libraryMusic" -> navController.navigate("AutoPlaylistLibrary")
-                                                    "downloaded" -> navController.navigate("auto_playlist/downloaded_songs")
-                                                    "top" -> navController.navigate("top_playlist/$topSize")
-                                                    "cached" -> navController.navigate("CachedPlaylist")
-                                                    "local" -> navController.navigate("AutoPlaylistLocal")
-                                                    else -> navController.navigate("online_playlist/${mediaMetadata.playlist.id}")
-                                                }
-                                                state.collapseSoft()
-                                            }
-                                        }
-                                    }
-                        )
+                    val onTrackTitleClick: (MediaMetadata) -> Unit = { md ->
+                        when {
+                            md.album != null && md.playlist?.id != null -> {
+                                showGoToAlbumPlaylistDialog = true
+                            }
+                            md.album != null && !md.isVideoSong -> {
+                                navController.navigate("album/${md.album.id}")
+                                state.collapseSoft()
+                            }
+                            md.playlist?.id != null -> {
+                                if (dbPlaylistValue?.playlist?.id != null) {
+                                    navController.navigate("local_playlist/${md.playlist.id}")
+                                } else when (md.playlist.id) {
+                                    "LM" -> navController.navigate("auto_playlist/liked_songs")
+                                    "libraryMusic" -> navController.navigate("AutoPlaylistLibrary")
+                                    "downloaded" -> navController.navigate("auto_playlist/downloaded_songs")
+                                    "top" -> navController.navigate("top_playlist/$topSize")
+                                    "cached" -> navController.navigate("CachedPlaylist")
+                                    "local" -> navController.navigate("AutoPlaylistLocal")
+                                    else -> navController.navigate("online_playlist/${md.playlist.id}")
+                                }
+                                state.collapseSoft()
+                            }
+                        }
+                    }
+                    val onTrackArtistClick: (MediaMetadata, String?) -> Unit = { md, artistId ->
+                        if (artistId != null && !md.isLocal) {
+                            navController.navigate("artist/$artistId")
+                            state.collapseSoft()
+                        }
                     }
 
-                    Row(
-                        modifier = Modifier.offset(y = 22.dp)
-                    ) {
-                        if (mediaMetadata.explicit) {
-                            Icon(
-                                painter = painterResource(R.drawable.explicit),
-                                contentDescription = null,
-                                tint = onBackgroundColor,
+                    if (coverBackdrop) {
+                        val player = playerConnection.player
+                        val anchorMeta = titleSwipeAnchor ?: mediaMetadata
+                        val slideDir = if (titleSwipeAnimating) titleSwipeDir else coverSwipeDir
+                        val incomingMeta: MediaMetadata? = if (titleSwipeAnimating) {
+                            titleSwipeIncoming
+                        } else if (slideDir != 0) {
+                            val neighbourIndex =
+                                if (slideDir < 0) player.nextMediaItemIndex else player.previousMediaItemIndex
+                            if (neighbourIndex != -1) {
+                                player.getMediaItemAt(neighbourIndex).localConfiguration?.tag as? MediaMetadata
+                            } else null
+                        } else null
+
+                        TrackTextBlock(
+                            metadata = anchorMeta,
+                            titleColor = onBackgroundColor,
+                            artistColor = onBackgroundColor.copy(alpha = 0.72f),
+                            onTitleClick = onTrackTitleClick,
+                            onArtistClick = onTrackArtistClick,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    val progress =
+                                        if (titleSwipeAnimating) titleSwipe.value else coverSwipe.floatValue
+                                    translationX = progress * size.width
+                                }
+                        )
+                        if (incomingMeta != null) {
+                            TrackTextBlock(
+                                metadata = incomingMeta,
+                                titleColor = onBackgroundColor,
+                                artistColor = onBackgroundColor.copy(alpha = 0.72f),
+                                onTitleClick = onTrackTitleClick,
+                                onArtistClick = onTrackArtistClick,
                                 modifier = Modifier
-                                    .size(20.dp)
-                                    .padding(end = 1.dp)
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        val progress =
+                                            if (titleSwipeAnimating) titleSwipe.value else coverSwipe.floatValue
+                                        translationX = (progress - slideDir) * size.width
+                                    }
                             )
                         }
-                        mediaMetadata.artists.fastForEachIndexed { index, artist ->
-                            AnimatedContent(
-                                targetState = artist.name,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
-                                label = "",
-                            ) { name ->
-                                Text(
-                                    text = name.uppercase(),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    letterSpacing = 1.8.sp,
-                                    color = onBackgroundColor.copy(alpha = 0.72f),
-                                    maxLines = 1,
-                                    modifier =
-                                        Modifier.clickable(enabled = artist.id != null && !mediaMetadata.isLocal) {
-                                            navController.navigate("artist/${artist.id}")
-                                            state.collapseSoft()
-                                        },
+                    } else {
+                        AnimatedContent(
+                            targetState = mediaMetadata.title,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "",
+                        ) { title ->
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = (-0.15).sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                color = onBackgroundColor,
+                                modifier =
+                                    Modifier
+                                        .basicMarquee()
+                                        .clickable(enabled = mediaMetadata.album != null && !mediaMetadata.isVideoSong || mediaMetadata.playlist?.id != null) {
+                                            when {
+                                                mediaMetadata.album != null && mediaMetadata.playlist?.id != null -> {
+                                                    showGoToAlbumPlaylistDialog = true
+                                                }
+
+                                                mediaMetadata.album != null && !mediaMetadata.isVideoSong -> {
+                                                    navController.navigate("album/${mediaMetadata.album.id}")
+                                                    state.collapseSoft()
+                                                }
+
+                                                mediaMetadata.playlist?.id != null -> {
+                                                    if (dbPlaylistValue?.playlist?.id != null) {
+                                                        navController.navigate("local_playlist/${mediaMetadata.playlist.id}")
+                                                    } else when (mediaMetadata.playlist.id) {
+                                                        "LM" -> navController.navigate("auto_playlist/liked_songs")
+                                                        "libraryMusic" -> navController.navigate("AutoPlaylistLibrary")
+                                                        "downloaded" -> navController.navigate("auto_playlist/downloaded_songs")
+                                                        "top" -> navController.navigate("top_playlist/$topSize")
+                                                        "cached" -> navController.navigate("CachedPlaylist")
+                                                        "local" -> navController.navigate("AutoPlaylistLocal")
+                                                        else -> navController.navigate("online_playlist/${mediaMetadata.playlist.id}")
+                                                    }
+                                                    state.collapseSoft()
+                                                }
+                                            }
+                                        }
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.offset(y = 22.dp)
+                        ) {
+                            if (mediaMetadata.explicit) {
+                                Icon(
+                                    painter = painterResource(R.drawable.explicit),
+                                    contentDescription = null,
+                                    tint = onBackgroundColor,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .padding(end = 1.dp)
                                 )
                             }
-
-                            if (index != mediaMetadata.artists.lastIndex) {
+                            mediaMetadata.artists.fastForEachIndexed { index, artist ->
                                 AnimatedContent(
-                                    targetState = ", ",
+                                    targetState = artist.name,
                                     transitionSpec = { fadeIn() togetherWith fadeOut() },
                                     label = "",
-                                ) { comma ->
+                                ) { name ->
                                     Text(
-                                        text = comma,
+                                        text = name.uppercase(),
                                         fontSize = 10.sp,
+                                        fontWeight = FontWeight.Medium,
                                         letterSpacing = 1.8.sp,
                                         color = onBackgroundColor.copy(alpha = 0.72f),
+                                        maxLines = 1,
+                                        modifier =
+                                            Modifier.clickable(enabled = artist.id != null && !mediaMetadata.isLocal) {
+                                                navController.navigate("artist/${artist.id}")
+                                                state.collapseSoft()
+                                            },
                                     )
+                                }
+
+                                if (index != mediaMetadata.artists.lastIndex) {
+                                    AnimatedContent(
+                                        targetState = ", ",
+                                        transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                        label = "",
+                                    ) { comma ->
+                                        Text(
+                                            text = comma,
+                                            fontSize = 10.sp,
+                                            letterSpacing = 1.8.sp,
+                                            color = onBackgroundColor.copy(alpha = 0.72f),
+                                        )
+                                    }
                                 }
                             }
                         }
+
                     }
                 }
 
@@ -1504,6 +1639,9 @@ fun BottomSheetPlayer(
                                 renderLyrics = !(showLyrics && lyricsSideBySide),
                                 forceCover = lyricsSideBySide,
                                 tilt = playerTilt,
+                                onSwipeProgress = if (coverBackdrop) {
+                                    { progress -> coverSwipe.floatValue = progress }
+                                } else null,
                             )
                         }
                         if (showLyrics && lyricsSideBySide) {
@@ -1573,6 +1711,9 @@ fun BottomSheetPlayer(
                                 renderLyrics = false,
                                 forceCover = smallCover,
                                 tilt = playerTilt,
+                                onSwipeProgress = if (coverBackdrop) {
+                                    { progress -> coverSwipe.floatValue = progress }
+                                } else null,
                                 mediaMetadata = mediaMetadata ?: return@Row
                             )
                         }
@@ -1704,6 +1845,71 @@ fun BottomSheetPlayer(
                 navController = navController,
                 onBackgroundColor = onBackgroundColor,
             )
+        }
+    }
+}
+
+/**
+ * The song title and artist names for one track. Cover mode paints two of these side by side
+ * during a swipe, so the whole text block moves as one with the cover.
+ */
+@Composable
+private fun TrackTextBlock(
+    metadata: MediaMetadata,
+    titleColor: Color,
+    artistColor: Color,
+    onTitleClick: (MediaMetadata) -> Unit,
+    onArtistClick: (MediaMetadata, String?) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier = modifier) {
+        Text(
+            text = metadata.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontSize = 19.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = (-0.15).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = titleColor,
+            modifier = Modifier
+                .basicMarquee()
+                .clickable(
+                    enabled = metadata.album != null && !metadata.isVideoSong || metadata.playlist?.id != null
+                ) { onTitleClick(metadata) },
+        )
+        Row(modifier = Modifier.offset(y = 22.dp)) {
+            if (metadata.explicit) {
+                Icon(
+                    painter = painterResource(R.drawable.explicit),
+                    contentDescription = null,
+                    tint = titleColor,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .padding(end = 1.dp)
+                )
+            }
+            metadata.artists.fastForEachIndexed { index, artist ->
+                Text(
+                    text = artist.name.uppercase(),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    letterSpacing = 1.8.sp,
+                    color = artistColor,
+                    maxLines = 1,
+                    modifier = Modifier.clickable(enabled = artist.id != null && !metadata.isLocal) {
+                        onArtistClick(metadata, artist.id)
+                    },
+                )
+                if (index != metadata.artists.lastIndex) {
+                    Text(
+                        text = ", ",
+                        fontSize = 10.sp,
+                        letterSpacing = 1.8.sp,
+                        color = artistColor,
+                    )
+                }
+            }
         }
     }
 }

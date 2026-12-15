@@ -109,7 +109,6 @@ import com.maloy.muzza.constants.EnableLrcLibKey
 import com.maloy.muzza.constants.EnableSimpMusicKey
 import com.maloy.muzza.constants.GridCellSizeKey
 import com.maloy.muzza.constants.HaloBackdropPresetKey
-import com.maloy.muzza.constants.HaloCoverBlurKey
 import com.maloy.muzza.constants.HaloCoverStyleKey
 import com.maloy.muzza.constants.HaloExtra
 import com.maloy.muzza.constants.HaloPlayerBackdrop
@@ -201,22 +200,6 @@ fun SettingsScreen(
     // One group can go back to its defaults without touching the other groups.
     var pendingReset by remember { mutableStateOf<SectionReset?>(null) }
     val resetScope = rememberCoroutineScope()
-
-    // The developer row posts the real recap notification. A tap on it opens the recap through
-    // the same link the annual launch uses, so the whole path can be tested before launch.
-    val postTestNotification: () -> Unit = {
-        val posted = HaloWrapNotifier.show(context, HaloWrapViewModel.PREVIEW_EDITION)
-        context.haloToast(
-            if (posted) "Notification sent. Tap it to open the recap."
-            else "Allow notifications first to see the recap notification."
-        )
-    }
-    val notificationPermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) postTestNotification()
-        else context.haloToast("Allow notifications first to see the recap notification.")
-    }
 
     Column(
         modifier = Modifier
@@ -355,7 +338,6 @@ fun SettingsScreen(
         // look entry, and the blur switch works from here in one tap.
         HaloSettingsGroup("Cover and background") {
             val (heroVersion, _) = rememberPreference(HeroImageVersionKey, 0L)
-            val (coverBlur, onCoverBlurChange) = rememberPreference(HaloCoverBlurKey, 18f)
             PreferenceEntry(
                 title = { Text("Background photo") },
                 description = if (heroVersion > 0L) {
@@ -365,17 +347,6 @@ fun SettingsScreen(
                 },
                 icon = { Icon(painterResource(R.drawable.image), null) },
                 onClick = { navController.navigate("settings/appearance/personalize") }
-            )
-            SwitchPreference(
-                title = { Text("Blur below the controls") },
-                description = if (coverBlur > 0f) {
-                    "Cover player: sharp at the top, softer under the music controls"
-                } else {
-                    "Off: the whole cover photo stays sharp"
-                },
-                icon = { Icon(painterResource(R.drawable.gradient), null) },
-                checked = coverBlur > 0f,
-                onCheckedChange = { on -> onCoverBlurChange(if (on) 18f else 0f) },
             )
         }
 
@@ -445,30 +416,6 @@ fun SettingsScreen(
                 description = "Version, credit and what this build is",
                 icon = { Icon(painterResource(R.drawable.info), null) },
                 onClick = { navController.navigate("settings/about") }
-            )
-            PreferenceEntry(
-                title = { Text("Preview HALO WRAP 2026") },
-                description = "Open this year's recap now, in preview mode",
-                icon = { Icon(painterResource(R.drawable.trending_up), null) },
-                onClick = { navController.navigate("halo_wrap") }
-            )
-            PreferenceEntry(
-                title = { Text("Send Test Notification") },
-                description = "Posts the recap notification; a tap opens the recap",
-                icon = { Icon(painterResource(R.drawable.notification_on), null) },
-                onClick = {
-                    val needsPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        ContextCompat.checkSelfPermission(
-                            context,
-                            Manifest.permission.POST_NOTIFICATIONS,
-                        ) != PackageManager.PERMISSION_GRANTED
-
-                    if (needsPermission) {
-                        notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        postTestNotification()
-                    }
-                }
             )
         }
         }
@@ -1239,7 +1186,6 @@ private val LookReset = SectionReset(
         HaloPlayerBackdropKey,
         HaloBackdropPresetKey,
         HaloCoverStyleKey,
-        HaloCoverBlurKey,
         HaloExtra.ManiacModeKey,
         HaloExtra.SpatialPlayerKey,
         HaloExtra.TiltRangeKey,

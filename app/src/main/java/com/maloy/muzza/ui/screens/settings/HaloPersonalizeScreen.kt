@@ -67,7 +67,6 @@ import com.maloy.muzza.R
 import com.maloy.muzza.constants.AdaptiveAtmosphereKey
 import com.maloy.muzza.constants.HaloAnimationsKey
 import com.maloy.muzza.constants.HaloBackdropPresetKey
-import com.maloy.muzza.constants.HaloCoverBlurKey
 import com.maloy.muzza.constants.HaloGlassCardBorderKey
 import com.maloy.muzza.constants.HaloGlassCardCornerKey
 import com.maloy.muzza.constants.HaloGlassCardFillKey
@@ -151,13 +150,11 @@ fun HaloPersonalizeScreen(
     val (accentInt, onAccentChange) = rememberPreference(SelectedThemeColorKey, HaloOffWhite.toArgb())
     val (backdrop, onBackdropChange) = rememberEnumPreference(
         HaloPlayerBackdropKey,
-        HaloPlayerBackdrop.HERO,
+        HaloPlayerBackdrop.COVER,
     )
     // The four built-in lights. They are the background only while no photo is set, so neither
     // the home page nor the player can open on flat black.
     // Stored as the id ("fluid"), the same string the home page and the player read.
-    // One choice: the blur below the controls is on or off. A saved value above zero means on.
-    val (coverBlur, onCoverBlurChange) = rememberPreference(HaloCoverBlurKey, 18f)
     val (backdropPresetId, onBackdropPresetChange) = rememberPreference(HaloBackdropPresetKey, "")
     val backdropPreset = remember(backdropPresetId) {
         HaloBackdropPreset.fromId(backdropPresetId)
@@ -662,20 +659,6 @@ fun HaloPersonalizeScreen(
                     modifier = Modifier.weight(1f),
                 )
             }
-        }
-
-        if (backdrop == HaloPlayerBackdrop.COVER) {
-            SwitchPreference(
-                title = { Text("Blur below the controls") },
-                description = if (coverBlur > 0f) {
-                    "Sharp at the top, softer under the music controls"
-                } else {
-                    "Off: the whole photo is sharp, with a light dark at the bottom"
-                },
-                icon = { Icon(painterResource(R.drawable.image), null) },
-                checked = coverBlur > 0f,
-                onCheckedChange = { on -> onCoverBlurChange(if (on) 18f else 0f) },
-            )
         }
 
         SwitchPreference(

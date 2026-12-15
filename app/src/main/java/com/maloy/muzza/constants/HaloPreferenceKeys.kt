@@ -123,3 +123,6 @@ val HaloCoverBlurKey = floatPreferencesKey("halo_cover_blur")
  * on the first launch after install.
  */
 val HaloPersonalizeTipKey = booleanPreferencesKey("halo_personalize_tip_seen")
+
+/** True once the first-open look picker was answered or skipped. */
+val HaloLookPickedKey = booleanPreferencesKey("halo_look_picked")

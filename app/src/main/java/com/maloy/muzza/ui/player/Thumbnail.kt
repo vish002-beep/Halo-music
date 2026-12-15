@@ -30,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -115,6 +117,9 @@ fun Thumbnail(
     // The full player's shared tilt, handed down when Maniac mode or the 3D Spatial Player is on
     // so the artwork moves with the backdrop and the controls. Null means the cover owns its own.
     tilt: ManiacTilt? = null,
+    // Normalised horizontal swipe offset in real time (-1 = full width to the left, +1 = right).
+    // Cover mode uses it to slide the song and artist text with the finger.
+    onSwipeProgress: ((Float) -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isPlaying.collectAsState()
@@ -241,6 +246,15 @@ fun Thumbnail(
                 var settleJob by remember { mutableStateOf<Job?>(null) }
                 val coroutineScope = rememberCoroutineScope()
                 val context = LocalContext.current
+
+                // Report the live offset of the covers (drag and settle alike) so the title
+                // section can move with the finger in real time.
+                val swipeProgressCallback by rememberUpdatedState(onSwipeProgress)
+                LaunchedEffect(widthPx) {
+                    snapshotFlow {
+                        if (widthPx > 0f) (dragOffset + settleOffset.value) / widthPx else 0f
+                    }.collect { progress -> swipeProgressCallback?.invoke(progress) }
+                }
 
                 var lockedPrevMetadata by remember { mutableStateOf<MediaMetadata?>(null) }
                 var lockedNextMetadata by remember { mutableStateOf<MediaMetadata?>(null) }

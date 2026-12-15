@@ -56,8 +56,6 @@ import com.maloy.muzza.constants.DefaultOpenTabKey
 import com.maloy.muzza.constants.GridCellSize
 import com.maloy.muzza.constants.GridCellSizeKey
 import com.maloy.muzza.constants.InnerTubeCookieKey
-import com.maloy.muzza.constants.MiniPlayerStyle
-import com.maloy.muzza.constants.MiniPlayerStyleKey
 import com.maloy.muzza.constants.NavigationTab
 import com.maloy.muzza.constants.NowPlayingEnableKey
 import com.maloy.muzza.constants.NowPlayingPaddingKey
@@ -109,7 +107,6 @@ fun AppearanceSettings(
     val (showContentFilter, onShowContentFilterChange) = rememberPreference(ShowContentFilterKey, defaultValue = true)
     val (showRecentActivity,onShowRecentActivityChange) = rememberPreference(ShowRecentActivityKey, defaultValue = true)
     val (playerStyle, onPlayerStyle) = rememberEnumPreference (PlayerStyleKey , defaultValue = PlayerStyle.NEW)
-    val (miniPlayerStyle, onMiniPlayerStyle) = rememberEnumPreference(MiniPlayerStyleKey, defaultValue = MiniPlayerStyle.NEW)
     val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
     val isLoggedIn = remember(innerTubeCookie) {
         "SAPISID" in parseCookieString(innerTubeCookie)
@@ -390,20 +387,6 @@ fun AppearanceSettings(
                 }
             },
             onValueSelected = onPlayerStyle
-        )
-
-        ListPreference(
-            title = { Text(stringResource(R.string.mini_player_style)) },
-            icon = { Icon(painterResource(R.drawable.play), null) },
-            selectedValue = miniPlayerStyle,
-            values = listOf(MiniPlayerStyle.OLD, MiniPlayerStyle.NEW),
-            valueText = {
-                when (it) {
-                    MiniPlayerStyle.OLD -> stringResource(R.string.player_style_old)
-                    MiniPlayerStyle.NEW -> stringResource(R.string.player_style_new)
-                }
-            },
-            onValueSelected = onMiniPlayerStyle
         )
 
         // One background choice only. It lives with the rest of the player look, so this page no

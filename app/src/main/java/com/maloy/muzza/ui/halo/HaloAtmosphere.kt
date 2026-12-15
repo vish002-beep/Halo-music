@@ -92,7 +92,7 @@ object HaloAtmospheres {
             scrollBlur = json.optBoolean("scrollBlur", true),
             adaptive = json.optBoolean("adaptive", false),
             playerBackdrop = json.optString("playerBackdrop")
-                .toEnum(defaultValue = HaloPlayerBackdrop.HERO),
+                .toEnum(defaultValue = HaloPlayerBackdrop.COVER),
             playerBlur = json.optInt("playerBlur", 16),
             animations = json.optBoolean("animations", true),
         )
@@ -163,7 +163,7 @@ object HaloAtmospheres {
             scrollBlur = context.dataStore.get(HeroImageScrollBlurKey, false),
             adaptive = context.dataStore.get(AdaptiveAtmosphereKey, false),
             playerBackdrop = context.dataStore.get(HaloPlayerBackdropKey, "")
-                .toEnum(HaloPlayerBackdrop.HERO),
+                .toEnum(HaloPlayerBackdrop.COVER),
             playerBlur = context.dataStore.get(PlayerHeroBlurKey, 16),
             animations = context.dataStore.get(HaloAnimationsKey, true),
         )
@@ -211,7 +211,7 @@ object HaloAtmospheres {
             prefs[HeroImageScrollBlurKey] = false
             prefs[HeroImageFullBleedKey] = true
             prefs[PlayerHeroEnabledKey] = false
-            prefs[HaloPlayerBackdropKey] = HaloPlayerBackdrop.HERO.name
+            prefs[HaloPlayerBackdropKey] = HaloPlayerBackdrop.COVER.name
             prefs[PlayerHeroBlurKey] = 16
             prefs[HaloAnimationsKey] = true
             prefs[HaloGesturesKey] = true
